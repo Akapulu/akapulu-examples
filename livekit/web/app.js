@@ -5,7 +5,6 @@ import {
   createLocalTracks,
 } from "https://cdn.jsdelivr.net/npm/livekit-client@2.15.8/dist/livekit-client.esm.mjs";
 
-const STATUS_TOPIC = "akapulu.avatar.status";
 const SPEAKING_TOPIC = "akapulu.avatar.speaking";
 const AVATAR_IDENTITY = "Avatar";
 
@@ -23,6 +22,8 @@ const endButton = document.querySelector("#end");
 let room = null;
 let remoteAudio = null;
 let callReady = false;
+let avatarFramesReady = false;
+let avatarFrameWatchCleanup = null;
 const heldLines = [];
 
 function setPhase(phase) {
@@ -127,29 +128,75 @@ function whoForTranscription(participantInfo, attrs) {
   return "Assistant";
 }
 
-function applyStatus(body) {
-  if (!body || typeof body !== "object") {
+function avatarHasPaintedFrames() {
+  return (
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    video.videoWidth > 0 &&
+    video.videoHeight > 0
+  );
+}
+
+function stopWatchingAvatarFrames() {
+  if (typeof avatarFrameWatchCleanup === "function") {
+    avatarFrameWatchCleanup();
+    avatarFrameWatchCleanup = null;
+  }
+}
+
+function markCallReadyFromFrames() {
+  const wasReady = callReady;
+  avatarFramesReady = true;
+  callReady = true;
+  setPercent(100);
+  setLoading(false);
+  if (!wasReady) {
+    showHeldLines();
+  }
+  if (app.classList.contains("is-connecting")) {
+    setStatus("Connected");
+    setPhase("connected");
+  }
+}
+
+function watchAvatarFrames() {
+  stopWatchingAvatarFrames();
+  if (avatarHasPaintedFrames()) {
+    markCallReadyFromFrames();
     return;
   }
-  if (typeof body.completion_percent === "number") {
-    setPercent(body.completion_percent);
-  }
-  const text = body.latest_update_text;
-  if (typeof text === "string" && text) {
-    setStatus(text);
-  }
-  if (body.call_is_ready === true) {
-    const wasReady = callReady;
-    callReady = true;
-    setPercent(100);
-    setLoading(false);
-    if (!wasReady) {
-      showHeldLines();
+  const onMaybeReady = () => {
+    if (!avatarHasPaintedFrames()) {
+      return false;
     }
-    if (app.classList.contains("is-connecting")) {
-      setStatus("Connected");
-      setPhase("connected");
+    stopWatchingAvatarFrames();
+    markCallReadyFromFrames();
+    return true;
+  };
+  let frameHandle = null;
+  const tick = () => {
+    if (onMaybeReady()) {
+      return;
     }
+    if ("requestVideoFrameCallback" in video) {
+      frameHandle = video.requestVideoFrameCallback(tick);
+    }
+  };
+  video.addEventListener("loadeddata", onMaybeReady);
+  video.addEventListener("playing", onMaybeReady);
+  video.addEventListener("resize", onMaybeReady);
+  avatarFrameWatchCleanup = () => {
+    video.removeEventListener("loadeddata", onMaybeReady);
+    video.removeEventListener("playing", onMaybeReady);
+    video.removeEventListener("resize", onMaybeReady);
+    if (
+      frameHandle !== null &&
+      typeof video.cancelVideoFrameCallback === "function"
+    ) {
+      video.cancelVideoFrameCallback(frameHandle);
+    }
+  };
+  if ("requestVideoFrameCallback" in video) {
+    frameHandle = video.requestVideoFrameCallback(tick);
   }
 }
 
@@ -177,6 +224,8 @@ async function endCall() {
   const current = room;
   room = null;
   callReady = false;
+  avatarFramesReady = false;
+  stopWatchingAvatarFrames();
   setBotSpeaking(false);
   startButton.disabled = false;
   endButton.disabled = true;
@@ -197,6 +246,8 @@ async function startCall() {
   startButton.disabled = true;
   endButton.disabled = true;
   callReady = false;
+  avatarFramesReady = false;
+  stopWatchingAvatarFrames();
   setBotSpeaking(false);
   clearTranscript();
   setPhase("connecting");
@@ -273,6 +324,7 @@ async function startCall() {
       video.play().catch(() => {
         setStatus("Select the page to play the video.");
       });
+      watchAvatarFrames();
     }
     if (track.kind === Track.Kind.Audio) {
       if (!remoteAudio) {
@@ -297,9 +349,6 @@ async function startCall() {
       parsed = JSON.parse(text);
     } catch {
       return;
-    }
-    if (!topic || topic === STATUS_TOPIC) {
-      applyStatus(parsed);
     }
     if (topic === SPEAKING_TOPIC || parsed.type === "speaking") {
       applySpeaking(parsed);
