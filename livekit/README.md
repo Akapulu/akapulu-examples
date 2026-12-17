@@ -37,7 +37,7 @@ One process (`server.py`) serves the page and starts the call on `127.0.0.1:7861
 
 `AvatarSession` runs inside the voice bot and sends assistant audio to the worker. STT stays muted until `wait_for_join`.
 
-The browser loading bar listens on LiveKit data topic `akapulu.avatar.status` (`completion_percent`, `latest_update_text`, `call_is_ready`). The spinner stays up until `call_is_ready` is true.
+The browser loading bar listens on LiveKit data topic `akapulu.avatar.status` for `completion_percent` and `latest_update_text`. The worker keeps `call_is_ready` false on that topic; the spinner clears when Avatar video has painted frames (same as the landing LiveKit demo).
 
 ## Notes
 
