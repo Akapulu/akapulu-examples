@@ -1,8 +1,7 @@
 """Voice bot. Joins the LiveKit room and attaches AvatarSession.
 
 LiveKit Inference runs Flux / GPT / Cartesia. The Akapulu worker publishes
-the face and the played audio. Mute STT until wait_until_call_ready, then
-greet.
+the face and the played audio. Mute STT until wait_for_join, then greet.
 """
 
 from __future__ import annotations
@@ -90,7 +89,6 @@ async def run_bot(
             await session.start(room=room, agent=Assistant())
             session.input.set_audio_enabled(False)
             await avatar.wait_for_join(timeout=_AVATAR_JOIN_TIMEOUT_SECS)
-            await avatar.wait_until_call_ready(timeout=_AVATAR_JOIN_TIMEOUT_SECS)
             session.input.set_audio_enabled(True)
             await session.generate_reply(
                 instructions="Greet the caller in one or two sentences.",

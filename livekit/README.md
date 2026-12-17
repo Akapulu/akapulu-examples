@@ -35,7 +35,7 @@ One process (`server.py`) serves the page and starts the call on `127.0.0.1:7861
 3. The server starts the voice bot in the background and returns the browser token.
 4. The page joins LiveKit. The voice bot joins (Inference STT / LLM / TTS). The Akapulu Labs worker joins as `Avatar` and publishes the face and played audio.
 
-`AvatarSession` runs inside the voice bot and sends assistant audio to the worker. STT stays muted until `wait_until_call_ready`.
+`AvatarSession` runs inside the voice bot and sends assistant audio to the worker. STT stays muted until `wait_for_join`.
 
 ## Notes
 
